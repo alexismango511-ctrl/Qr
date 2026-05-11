@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SISTEMA DE CONTROL LICEO</title>
+    <!-- Librería para generar el QR -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        :root {
+            --primary: #004085;
+            --secondary: #1d72b8;
+            --accent: #28a745;
+            --dark: #212529;
+            --light: #f8f9fa;
+        }
+
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: #f0f2f5; display: flex; height: 100vh; overflow: hidden; }
+        
+        .screen { display: none; height: 100vh; width: 100%; }
+        .active { display: flex; }
+
+        /* Pantalla de Login con QR lateral */
+        .welcome-screen { justify-content: center; align-items: center; background: #002040; color: white; width: 100%; gap: 40px; flex-wrap: wrap; }
+        .login-card { background: white; color: #333; padding: 40px; border-radius: 15px; text-align: center; width: 350px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        
+        .qr-container { background: white; padding: 20px; border-radius: 15px; text-align: center; color: #333; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        #qrcode img { margin: 0 auto; border: 5px solid white; }
+
+        .sidebar { width: 280px; background: var(--dark); color: white; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 20px; text-align: center; background: #111; font-weight: bold; border-bottom: 1px solid #333; }
+        .nav-item { padding: 15px 20px; cursor: pointer; border-left: 4px solid transparent; transition: 0.2s; }
+        .nav-item:hover { background: #3d4144; }
+        .nav-item.active-nav { background: #3d4144; border-left-color: var(--secondary); }
+
+        .content { flex-grow: 1; padding: 30px; overflow-y: auto; }
+        .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 20px; }
+
+        .table-custom { width: 100%; border-collapse: collapse; margin-top: 10px; background: white; }
+        .table-custom th, .table-custom td { border: 1px solid #000; padding: 10px; text-align: left; }
+        .table-custom th { background: #eee; }
+        
+        .horario-img { max-width: 100%; border: 2px solid #333; margin-top: 10px; display: none; border-radius: 8px; }
+        
+        input, select, textarea { width: 100%; padding: 12px; margin: 5px 0 15px 0; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; font-size: 1em; }
+        .btn { padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; color: white; transition: 0.2s; }
+        .btn-blue { background: var(--secondary); }
+        .btn-green { background: var(--accent); }
+        .btn-red { background: #dc3545; }
+        
+        .hidden { display: none !important; }
+
+        .search-result-item {
+            display: flex; justify-content: space-between; align-items: center; background: white;
+            padding: 15px; border-radius: 10px; margin-bottom: 10px; border: 1px solid #ddd;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- PANTALLA INICIO CON QR -->
+    <div id="scr-login" class="screen welcome-screen active">
+        <!-- Tarjeta de Login -->
+        <div class="login-card">
+            <h1>CONTROL DE LICEO</h1>
+            <div id="role-selector">
+                <button class="btn btn-blue" onclick="prepareLogin('director')" style="width:100%; margin-bottom:10px;">DIRECTOR</button>
+                <button class="btn btn-green" onclick="prepareLogin('portero')" style="width:100%;">PORTERO</button>
+            </div>
+            <div id="pass-field" class="hidden">
+                <p id="role-txt" style="font-weight:bold; color: var(--primary);"></p>
+                <input type="password" id="pass-input" placeholder="Contraseña">
+                <button class="btn btn-blue" style="width:100%" onclick="doLogin()">ENTRAR</button>
+                <button onclick="location.reload()" style="background:none; border:none; color:gray; margin-top:10px; cursor:pointer;">Volver</button>
+            </div>
+        </div>
+
+        <!-- Contenedor del QR -->
+        <div class="qr-container">
+            <h3 style="margin-top:0;">Acceso Rápido</h3>
+            <div id="qrcode"></div>
+            <p style="font-size: 0.8em; margin-bottom:0;">Escanea para entrar al sistema</p>
+        </div>
+    </div>
+
+    <!-- PANTALLA PANEL PRINCIPAL (SE MANTIENE IGUAL) -->
+    <div id="scr-main" class="screen">
+        <div class="sidebar">
+            <div class="sidebar-header">MENÚ PRINCIPAL</div>
+            <div class="nav-item active-nav" onclick="showModule('mod-asistencia', this)">Control de Puerta</div>
+            <div class="nav-item" onclick="showModule('mod-horarios', this)">Horarios Escolares</div>
+            <div id="nav-ins" class="nav-item" onclick="showModule('mod-inscripcion', this)">Nueva Inscripción</div>
+            <div id="nav-est" class="nav-item" onclick="showModule('mod-estudiantes', this)">Lista de Alumnos</div>
+            <div class="nav-item" onclick="showModule('mod-historial-gral', this)">Descripción de Movimientos</div>
+            <div style="margin-top:auto; padding:20px;">
+                <button class="btn btn-red" style="width:100%" onclick="location.reload()">SALIR</button>
+            </div>
+        </div>
+
+        <div class="content">
+            <!-- MODULOS (REGISTRO, HORARIOS, INSCRIPCIÓN, LISTA, HISTORIAL) -->
+            <div id="mod-asistencia" class="module">
+                <h1>Entrada y Salida</h1>
+                <div class="card"><input type="text" id="search-box" onkeyup="searchStudent()" placeholder="Buscar estudiante..." autofocus></div>
+                <div id="results-area"></div>
+            </div>
+
+            <div id="mod-horarios" class="module hidden">
+                <h1>Horarios</h1>
+                <div class="card">
+                    <select id="select-horario" onchange="verHorario()">
+                        <option value="">-- Seleccione Sección --</option>
+                        <option value="1a">1er Año A</option><option value="1b">1er Año B</option>
+                        <option value="2a">2do Año A</option><option value="2b">2do Año B</option>
+                    </select>
+                    <div id="area-director-horario" class="hidden">
+                        <input type="text" id="link-horario" placeholder="Link de imagen del horario">
+                        <button class="btn btn-blue" onclick="guardarLinkHorario()">Guardar</button>
+                    </div>
+                    <img id="img-horario-display" class="horario-img" src="">
+                </div>
+            </div>
+
+            <div id="mod-inscripcion" class="module hidden">
+                <h1>Inscripción</h1>
+                <div class="card">
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                        <input type="text" id="ins-nom" placeholder="Nombres">
+                        <input type="text" id="ins-ci" placeholder="Cédula">
+                        <input type="date" id="ins-fec" onchange="calcAge()">
+                        <input type="text" id="ins-edad" placeholder="Edad" readonly>
+                        <input type="text" id="ins-rep" placeholder="Representante">
+                        <input type="text" id="ins-foto" placeholder="Link Foto">
+                        <textarea id="ins-act" placeholder="Actas" style="grid-column:span 2;"></textarea>
+                    </div>
+                    <button class="btn btn-blue" onclick="registrarAlumno()">GUARDAR</button>
+                </div>
+            </div>
+
+            <div id="mod-estudiantes" class="module hidden">
+                <h1>Alumnos</h1>
+                <div class="card"><table class="table-custom"><thead><tr><th>Foto</th><th>Nombre</th><th>Cédula</th><th>Acción</th></tr></thead><tbody id="lista-alumnos"></tbody></table></div>
+            </div>
+
+            <div id="mod-historial-gral" class="module hidden">
+                <h1>Historial</h1>
+                <div class="card"><table class="table-custom"><thead><tr><th>Estudiante</th><th>Movimiento</th><th>Fecha</th><th>Hora</th></tr></thead><tbody id="lista-historial"></tbody></table></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // GENERAR QR AL CARGAR
+        new QRCode(document.getElementById("qrcode"), {
+            text: "https://alexismango511-ctrl.github.io/Qr/",
+            width: 180,
+            height: 180
+        });
+
+        let alumnos = JSON.parse(localStorage.getItem('liceo_alumnos')) || [];
+        let historial = JSON.parse(localStorage.getItem('liceo_historial')) || [];
+        let horarios = JSON.parse(localStorage.getItem('liceo_horarios')) || {};
+        let rolActual = "";
+
+        function prepareLogin(r) {
+            rolActual = r;
+            document.getElementById('role-selector').classList.add('hidden');
+            document.getElementById('pass-field').classList.remove('hidden');
+            document.getElementById('role-txt').innerText = "ACCESO: " + r.toUpperCase();
+        }
+
+        function doLogin() {
+            const p = document.getElementById('pass-input').value;
+            if((rolActual==='director' && p==='12345') || (rolActual==='portero' && p==='55555')) {
+                document.getElementById('scr-login').classList.remove('active');
+                document.getElementById('scr-main').classList.add('active');
+                if(rolActual==='portero') {
+                    document.getElementById('nav-ins').classList.add('hidden');
+                    document.getElementById('nav-est').classList.add('hidden');
+                    document.getElementById('area-director-horario').classList.add('hidden');
+                }
+                actualizarTablas();
+            } else { alert("Error"); }
+        }
+
+        function showModule(id, el) {
+            document.querySelectorAll('.module').forEach(m => m.classList.add('hidden'));
+            document.getElementById(id).classList.remove('hidden');
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active-nav'));
+            if(el) el.classList.add('active-nav');
+        }
+
+        function searchStudent() {
+            const query = document.getElementById('search-box').value.toUpperCase();
+            const results = document.getElementById('results-area');
+            results.innerHTML = "";
+            if(query.length < 2) return;
+            alumnos.filter(a => a.nombre.includes(query)).forEach(a => {
+                results.innerHTML += `<div class="search-result-item">
+                    <div><strong>${a.nombre}</strong></div>
+                    <div>
+                        <button class="btn btn-green" onclick="registrarMovimiento('${a.nombre}', 'ENTRADA')">ENTRADA</button>
+                        <button class="btn btn-red" onclick="registrarMovimiento('${a.nombre}', 'SALIDA')">SALIDA</button>
+                    </div>
+                </div>`;
+            });
+        }
+
+        function registrarMovimiento(n, t) {
+            const ahora = new Date();
+            historial.unshift({nombre:n, tipo:t, fecha:ahora.toLocaleDateString(), hora:ahora.toLocaleTimeString()});
+            localStorage.setItem('liceo_historial', JSON.stringify(historial));
+            actualizarTablas();
+            alert("Registrado");
+        }
+
+        function guardarLinkHorario() {
+            const sec = document.getElementById('select-horario').value;
+            horarios[sec] = document.getElementById('link-horario').value;
+            localStorage.setItem('liceo_horarios', JSON.stringify(horarios));
+            verHorario();
+        }
+
+        function verHorario() {
+            const sec = document.getElementById('select-horario').value;
+            const img = document.getElementById('img-horario-display');
+            if(horarios[sec]) { img.src = horarios[sec]; img.style.display = "block"; }
+            else { img.style.display = "none"; }
+        }
+
+        function calcAge() {
+            const fec = new Date(document.getElementById('ins-fec').value);
+            document.getElementById('ins-edad').value = new Date().getFullYear() - fec.getFullYear();
+        }
+
+        function registrarAlumno() {
+            const a = {
+                nombre: document.getElementById('ins-nom').value.toUpperCase(),
+                ci: document.getElementById('ins-ci').value,
+                fec: document.getElementById('ins-fec').value,
+                edad: document.getElementById('ins-edad').value,
+                rep: document.getElementById('ins-rep').value,
+                foto: document.getElementById('ins-foto').value,
+                act: document.getElementById('ins-act').value
+            };
+            alumnos.push(a);
+            localStorage.setItem('liceo_alumnos', JSON.stringify(alumnos));
+            actualizarTablas();
+            showModule('mod-estudiantes');
+        }
+
+        function actualizarTablas() {
+            const tAlu = document.getElementById('lista-alumnos');
+            tAlu.innerHTML = "";
+            alumnos.forEach(a => {
+                tAlu.innerHTML += `<tr><td><img src="${a.foto}" width="40"></td><td>${a.nombre}</td><td>${a.ci}</td><td><button onclick="alert('${a.act}')">VER</button></td></tr>`;
+            });
+            const tHis = document.getElementById('lista-historial');
+            tHis.innerHTML = "";
+            historial.forEach(h => {
+                tHis.innerHTML += `<tr><td>${h.nombre}</td><td>${h.tipo}</td><td>${h.fecha}</td><td>${h.hora}</td></tr>`;
+            });
+        }
+    </script>
+</body>
+</html>
